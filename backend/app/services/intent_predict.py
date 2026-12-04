@@ -102,22 +102,15 @@ class IntentPredictService(BaseModuleService):
                 if kw_text:
                     examples.append((cat_name, kw_text))
 
-        # 添加已确认的标注数据作为训练样本
+        # 添加已确认的标注数据作为训练样本。
+        # 复核改判回流样本也在 label_tool 中（带来历标记），但只有「已确认/已生效」
+        # 的回流样本才会被收录；写入失败或仍在处理中的改判不会在这里被冒充为可用样本。
         for row in store.rows("label_tool"):
             if row.get("status") == "已确认":
                 label = row.get("标注类别")
                 raw_text = row.get("原始文本")
                 if label and raw_text:
                     examples.append((label, raw_text))
-
-        # 添加 human_review 已确认的修正记录（反馈回流）
-        for row in store.rows("human_review"):
-            if row.get("status") == "已确认":
-                corrected = row.get("人工判定")
-                original_pred = row.get("原预测分类")
-                reason = row.get("修正原因", "")
-                if corrected and original_pred != corrected:
-                    examples.append((corrected, reason))
 
         if not examples:
             return {"预测分类": None, "置信度分数": 0.0, "参考样本": None, "需人工复核": True}

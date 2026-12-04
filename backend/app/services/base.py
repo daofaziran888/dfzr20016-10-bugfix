@@ -15,6 +15,8 @@ class BaseModuleService:
     ACTION_RULES: dict[str, str] = {}
     NEGATIVE_ACTIONS: list[str] = []
     ACTION_HOLD = None
+    # source 跨字段检索时允许命中的字段；为空时回退到 LIST_FIELDS
+    SOURCE_FIELDS: list[str] = []
 
     def list_entries(
         self,
@@ -22,6 +24,7 @@ class BaseModuleService:
         filters: dict[str, str] | None = None,
         keyword: str | None = None,
         status: str | None = None,
+        source: str | None = None,
         page: int = 1,
         size: int = 20,
     ) -> tuple[list[dict[str, Any]], int]:
@@ -35,6 +38,17 @@ class BaseModuleService:
         if keyword and self.LIST_FIELDS:
             field = self.LIST_FIELDS[0]
             rows = [row for row in rows if keyword.casefold() in str(row.get(field, "")).casefold()]
+        if source and source.strip():
+            terms = [term.casefold() for term in source.split() if term.strip()]
+            search_fields = self.SOURCE_FIELDS or self.LIST_FIELDS
+            if terms:
+                rows = [
+                    row for row in rows
+                    if all(
+                        any(term in str(row.get(field, "")).casefold() for field in search_fields)
+                        for term in terms
+                    )
+                ]
         if status:
             rows = [row for row in rows if row.get("status") == status]
         total = len(rows)
@@ -64,7 +78,12 @@ class BaseModuleService:
         rows.append(entry)
         return entry, []
 
-    def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def run_action(
+        self,
+        entry_id: int,
+        action: str,
+        idempotency_key: str | None = None,
+    ) -> tuple[dict[str, Any] | None, str]:
         with store.edit(self.MODULE):
             return self._run_action(entry_id, action)
 

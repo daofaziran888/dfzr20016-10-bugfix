@@ -29,3 +29,5 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    # 客户端为同一次确认请求生成的幂等键；后端同时按业务身份（复核记录+动作）去重
+    idempotency_key: str | None = None

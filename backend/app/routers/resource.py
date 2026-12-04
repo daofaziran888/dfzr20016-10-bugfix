@@ -27,6 +27,7 @@ def list_entries(
     request: Request,
     keyword: str | None = Query(default=None),
     status: str | None = Query(default=None),
+    source: str | None = Query(default=None, description="跨来源字段检索，如回流回执编号 H31"),
     page: int = Query(default=1, ge=1),
     size: int = Query(default=20, ge=1, le=200),
 ) -> PageResult[dict]:
@@ -37,7 +38,7 @@ def list_entries(
         if key in service.LIST_FIELDS and value.strip()
     }
     items, total = service.list_entries(
-        filters=filters, keyword=keyword, status=status, page=page, size=size)
+        filters=filters, keyword=keyword, status=status, source=source, page=page, size=size)
     return PageResult(items=items, total=total, page=page, size=size)
 
 
@@ -92,7 +93,15 @@ def create_entry(module: str, payload: EntryPayload) -> ActionResult:
 
 
 @router.post("/{module}/{entry_id}/actions", response_model=ActionResult)
-def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
+def run_action(
+    module: str,
+    entry_id: int,
+    payload: ActionPayload,
+    request: Request,
+) -> ActionResult:
     service = require_service(module)
-    entry, message = service.run_action(entry_id, payload.action.strip())
+    idempotency_key = payload.idempotency_key or request.headers.get("Idempotency-Key")
+    entry, message = service.run_action(
+        entry_id, payload.action.strip(), idempotency_key=idempotency_key
+    )
     return ActionResult(ok=entry is not None, message=message, entry=entry)

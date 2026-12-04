@@ -1,15 +1,17 @@
 import { request } from './client'
 import { moduleMeta } from '@/data/modules'
-import type { ActionResult, EntryRow, OverviewResult, PageResult } from '@/data/types'
+import type { ActionResult, BackflowReceipt, EntryRow, OverviewResult, PageResult } from '@/data/types'
 
 export { moduleMeta }
 
 export async function listEntries(
   key: string,
   filters: Record<string, string> = {},
+  source?: string,
 ): Promise<PageResult> {
   const query = new URLSearchParams(filters)
   query.set('size', '200')
+  if (source && source.trim()) query.set('source', source.trim())
   const items: EntryRow[] = []
   for (let page = 1; ; page++) {
     query.set('page', String(page))
@@ -38,12 +40,29 @@ export async function runAction(
   key: string,
   id: number,
   action: string,
+  idempotencyKey?: string,
 ): Promise<ActionResult> {
   const response = await request(`/api/${key}/${id}/actions`, {
     method: 'POST',
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ action, idempotency_key: idempotencyKey ?? null }),
   })
   return await response.json()
+}
+
+/** 读取人工复核的复核回流回执（改判内容、回流状态、关联标注样本与来历）。 */
+export async function getBackflowReceipt(reviewId: number): Promise<BackflowReceipt> {
+  const response = await request(`/api/human_review/${reviewId}/backflow`)
+  if (!response.ok) throw new Error('复核回流回执读取失败')
+  return (await response.json()) as BackflowReceipt
+}
+
+/** 凭回执幂等续做/恢复回流：补写缺失样本或核对已有样本，重复调用不新增样本。 */
+export async function recoverBackflow(reviewId: number): Promise<ActionResult & { entry?: BackflowReceipt }> {
+  const response = await request(`/api/human_review/${reviewId}/backflow/recover`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+  return (await response.json()) as ActionResult & { entry?: BackflowReceipt }
 }
 
 export async function downloadEntries(
